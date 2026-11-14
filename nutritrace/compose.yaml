@@ -1,0 +1,36 @@
+services:
+  nutritrace:
+    image: ghcr.io/traceapps/nutritrace:latest
+    container_name: nutritrace
+    restart: unless-stopped
+    init: true
+
+    ports:
+      - "3001:3001/tcp"
+
+    environment:
+      TZ: Europe/Amsterdam
+      NODE_ENV: production
+      DB_PATH: /data/db/nutritrace.db
+      UPLOADS_PATH: /data/uploads
+      PUBLIC_URL: https://nutritrace.snovam.nl
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      TOKEN_ENC_KEY_FILE: /run/secrets/token_enc_key
+      INSECURE_COOKIES: "0"
+      MAX_SESSION_HOURS: "168"
+      UPDATE_CHECK: "off"
+      LOG_LEVEL: info
+
+    volumes:
+      - /srv/docker/nutritrace/db:/data/db
+      - /srv/docker/nutritrace/uploads:/data/uploads
+
+    secrets:
+      - jwt_secret
+      - token_enc_key
+
+secrets:
+  jwt_secret:
+    file: /srv/docker/nutritrace/secrets/jwt_secret
+  token_enc_key:
+    file: /srv/docker/nutritrace/secrets/token_enc_key

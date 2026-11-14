@@ -1,0 +1,96 @@
+services:
+  famlin-db:
+    image: postgres:16-alpine
+    container_name: famlin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: famlin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: famlin
+    volumes:
+      - /srv/docker/famlin/postgres:/var/lib/postgresql/data
+    # No `ports:` mapping — famlin-backend reaches Postgres over the compose
+    # network by service name. Publishing 5432 to the host would expose the
+    # database to the whole LAN (or further, if the host forwards ports).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U famlin -d famlin"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    # Docker's default json-file driver never rotates, which slowly fills the
+    # disk on a long-running install (a NAS especially).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  famlin-backend:
+    # Pre-built, versioned image published by .github/workflows/docker-publish.yml
+    # on every GitHub release. Pin FAMLIN_VERSION (e.g. 1.2.0) instead of `latest`
+    # if you want updates to be a deliberate, reviewed step. To build from
+    # ./backend instead, see docs/docs/maintenance.md#building-from-source-instead.
+    image: ghcr.io/timvanonckelen/famlin:${FAMLIN_VERSION:-0.8.7}
+    container_name: famlin-backend
+    restart: unless-stopped
+    depends_on:
+      famlin-db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://famlin:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@famlin-db:5432/famlin?schema=public
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # Set to true only if this container sits behind a reverse proxy that
+      # sets (and overwrites) X-Forwarded-*, e.g. nginx/Caddy/Traefik in front
+      # of it — see backend/.env.example.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # Media backend and optional previous storage for online migration.
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_SESSION_TOKEN: ${S3_SESSION_TOKEN:-}
+      S3_PREFIX: ${S3_PREFIX:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      STORAGE_FALLBACK_DRIVER: ${STORAGE_FALLBACK_DRIVER:-}
+      STORAGE_FALLBACK_UPLOADS_DIR: ${STORAGE_FALLBACK_UPLOADS_DIR:-/app/uploads}
+      STORAGE_FALLBACK_S3_BUCKET: ${STORAGE_FALLBACK_S3_BUCKET:-}
+      STORAGE_FALLBACK_S3_ENDPOINT: ${STORAGE_FALLBACK_S3_ENDPOINT:-}
+      STORAGE_FALLBACK_S3_REGION: ${STORAGE_FALLBACK_S3_REGION:-us-east-1}
+      STORAGE_FALLBACK_S3_ACCESS_KEY_ID: ${STORAGE_FALLBACK_S3_ACCESS_KEY_ID:-}
+      STORAGE_FALLBACK_S3_SECRET_ACCESS_KEY: ${STORAGE_FALLBACK_S3_SECRET_ACCESS_KEY:-}
+      STORAGE_FALLBACK_S3_SESSION_TOKEN: ${STORAGE_FALLBACK_S3_SESSION_TOKEN:-}
+      STORAGE_FALLBACK_S3_PREFIX: ${STORAGE_FALLBACK_S3_PREFIX:-}
+      STORAGE_FALLBACK_S3_FORCE_PATH_STYLE: ${STORAGE_FALLBACK_S3_FORCE_PATH_STYLE:-false}
+    volumes:
+      - /srv/data/personal/famlin/uploads:/app/uploads
+      # Scheduled backups (opt-in, admin Server settings → Backups): rotating
+      # database dumps plus a mirror of the uploads. Kept on its own volume so
+      # backups don't sit on the volume they protect — better still, bind-mount
+      # a folder on another disk or NAS share here instead.
+      - /srv/docker/famlin/backups:/app/backups
+    ports:
+      - "3000:3000"
+    # /health checks the database and the uploads volume (200 or 503). The
+    # start period covers schema migrations, which run before the server
+    # listens.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    # Time to finish in-flight requests (an upload mid-write) on docker stop
+    # or an update, before Docker kills the server.
+    stop_grace_period: 30s
+    # Docker's default json-file driver never rotates, which slowly fills the
+    # disk on a long-running install (a NAS especially).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
