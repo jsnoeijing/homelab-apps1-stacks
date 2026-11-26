@@ -30,7 +30,7 @@ services:
     # on every GitHub release. Pin FAMLIN_VERSION (e.g. 1.2.0) instead of `latest`
     # if you want updates to be a deliberate, reviewed step. To build from
     # ./backend instead, see docs/docs/maintenance.md#building-from-source-instead.
-    image: ghcr.io/timvanonckelen/famlin:${FAMLIN_VERSION:-0.8.7}
+    image: ghcr.io/timvanonckelen/famlin:${FAMLIN_VERSION:-0.10.0}
     container_name: famlin-backend
     restart: unless-stopped
     depends_on:
