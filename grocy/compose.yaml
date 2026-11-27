@@ -1,0 +1,16 @@
+services:
+  grocy:
+    image: lscr.io/linuxserver/grocy:latest
+    container_name: grocy
+    restart: unless-stopped
+
+    ports:
+      - "9283:80/tcp"
+
+    environment:
+      PUID: "${PUID:?PUID is required}"
+      PGID: "${PGID:?PGID is required}"
+      TZ: Europe/Amsterdam
+
+    volumes:
+      - /srv/docker/grocy:/config
